@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minigame RPG - Menina Ruiva</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #222;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: white;
+            font-family: sans-serif;
+        }
+        canvas {
+            background-color: #4CAF50; /* Cor da grama base */
+            border: 4px solid #fff;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // --- ESTADOS DO TECLADO ---
+        const keys = { w: false, a: false, s: false, d: false };
+
+        window.addEventListener('keydown', (e) => {
+            if(e.key === 'w' || e.key === 'W') keys.w = true;
+            if(e.key === 'a' || e.key === 'A') keys.a = true;
+            if(e.key === 's' || e.key === 'S') keys.s = true;
+            if(e.key === 'd' || e.key === 'D') keys.d = true;
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if(e.key === 'w' || e.key === 'W') keys.w = false;
+            if(e.key === 'a' || e.key === 'A') keys.a = false;
+            if(e.key === 's' || e.key === 'S') keys.s = false;
+            if(e.key === 'd' || e.key === 'D') keys.d = false;
+        });
+
+        // --- OBJETOS DO JOGO ---
+        const player = {
+            x: 400,
+            y: 300,
+            radius: 15,
+            speed: 4,
+            hp: 3,
+            maxHp: 3,
+            invulnerableTimer: 0
+        };
+
+        const houses = [
+            { x: 100, y: 100, width: 80, height: 60, color: '#8B4513' },
+            { x: 600, y: 150, width: 100, height: 80, color: '#A0522D' }
+        ];
+
+        const spikes = [
+            { x: 300, y: 400, width: 40, height: 40 },
+            { x: 450, y: 200, width: 40, height: 40 },
+            { x: 200, y: 250, width: 40, height: 40 }
+        ];
+
+        // Gerar árvores e flores aleatórias (mas fixas após geradas)
+        const trees = [];
+        const flowers = [];
+        for(let i=0; i<15; i++) {
+            trees.push({ x: Math.random() * 750, y: Math.random() * 400 }); // Evita nascer na praia
+        }
+        for(let i=0; i<30; i++) {
+            flowers.push({ x: Math.random() * 800, y: Math.random() * 450, color: Math.random() > 0.5 ? '#FF69B4' : '#FFFF00' });
+        }
+
+        // --- FUNÇÕES DE DESENHO ---
+        function drawMap() {
+            // Desenhar Praia (Parte inferior do mapa)
+            ctx.fillStyle = '#F4A460'; // Cor de areia
+            ctx.fillRect(0, 480, canvas.width, 120);
+           
+            // Desenhar Água
+            ctx.fillStyle = '#1E90FF'; // Cor da água
+            ctx.fillRect(0, 550, canvas.width, 50);
+
+            // Desenhar Flores
+            flowers.forEach(f => {
+                ctx.fillStyle = f.color;
+                ctx.beginPath();
+                ctx.arc(f.x, f.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Desenhar Casas
+            houses.forEach(h => {
+                // Corpo da casa
+                ctx.fillStyle = h.color;
+                ctx.fillRect(h.x, h.y, h.width, h.height);
+                // Telhado
+                ctx.fillStyle = '#5C4033';
+                ctx.beginPath();
+                ctx.moveTo(h.x - 10, h.y);
+                ctx.lineTo(h.x + h.width / 2, h.y - 40);
+                ctx.lineTo(h.x + h.width + 10, h.y);
+                ctx.fill();
+                // Porta
+                ctx.fillStyle = '#3e2723';
+                ctx.fillRect(h.x + h.width/2 - 10, h.y + h.height - 25, 20, 25);
+            });
+
+            // Desenhar Árvores
+            trees.forEach(t => {
+                // Tronco
+                ctx.fillStyle = '#8B4513';
+                ctx.fillRect(t.x, t.y, 10, 30);
+                // Folhas
+                ctx.fillStyle = '#006400';
+                ctx.beginPath();
+                ctx.arc(t.x + 5, t.y - 10, 25, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Desenhar Espinhos
+            spikes.forEach(s => {
+                ctx.fillStyle = '#555'; // Cinza escuro metálico
+                ctx.beginPath();
+                // Desenha uns triângulos para parecer espinhos
+                ctx.moveTo(s.x, s.y + s.height);
+                ctx.lineTo(s.x + s.width/2, s.y);
+                ctx.lineTo(s.x + s.width, s.y + s.height);
+                ctx.fill();
+               
+                // Detalhe vermelho para dar um ar de perigo
+                ctx.fillStyle = 'red';
+                ctx.beginPath();
+                ctx.arc(s.x + s.width/2, s.y + s.height/2 + 5, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawPlayer() {
+            // Se estiver invulnerável (piscando)
+            if (player.invulnerableTimer > 0 && Math.floor(Date.now() / 100) % 2 === 0) return;
+
+            // Corpo
+            ctx.fillStyle = '#4169E1'; // Roupa azul
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cabeça
+            ctx.fillStyle = '#FFC0CB'; // Pele
+            ctx.beginPath();
+            ctx.arc(player.x, player.y - 15, 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cabelo Ruivo
+            ctx.fillStyle = '#FF4500'; // Ruivo intenso
+            ctx.beginPath();
+            ctx.arc(player.x, player.y - 18, 14, Math.PI, Math.PI * 2); // Cabelo em cima
+            ctx.fill();
+            // Tranças/Mechas
+            ctx.fillRect(player.x - 14, player.y - 18, 6, 15);
+            ctx.fillRect(player.x + 8, player.y - 18, 6, 15);
+        }
+
+        function drawUI() {
+            ctx.fillStyle = 'white';
+            ctx.font = '24px Arial';
+            ctx.fillText('Vidas:', 20, 40);
+           
+            // Desenha os corações baseados no HP
+            for(let i = 0; i < player.hp; i++) {
+                ctx.fillStyle = 'red';
+                ctx.fillText('❤️', 90 + (i * 30), 42);
+            }
+
+            if (player.hp <= 0) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = 'white';
+                ctx.font = '50px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('GAME OVER', canvas.width/2, canvas.height/2);
+                ctx.font = '20px Arial';
+                ctx.fillText('Pressione F5 para reiniciar', canvas.width/2, canvas.height/2 + 40);
+            }
+        }
+
+        // --- LÓGICA DO JOGO ---
+        function update() {
+            if (player.hp <= 0) return; // Para o jogo se morrer
+
+            // Movimentação WASD
+            if (keys.w && player.y - player.radius > 0) player.y -= player.speed;
+            if (keys.s && player.y + player.radius < canvas.height) player.y += player.speed;
+            if (keys.a && player.x - player.radius > 0) player.x -= player.speed;
+            if (keys.d && player.x + player.radius < canvas.width) player.x += player.speed;
+
+            // Reduz timer de invulnerabilidade
+            if (player.invulnerableTimer > 0) {
+                player.invulnerableTimer--;
+            }
+
+            // Colisão com espinhos
+            if (player.invulnerableTimer === 0) {
+                for (let i = 0; i < spikes.length; i++) {
+                    const s = spikes[i];
+                    // Checagem simples de colisão (AABB - Bounding Box)
+                    if (player.x + player.radius > s.x &&
+                        player.x - player.radius < s.x + s.width &&
+                        player.y + player.radius > s.y &&
+                        player.y - player.radius < s.y + s.height) {
+                       
+                        player.hp -= 1;
+                        player.invulnerableTimer = 60; // Fica invulnerável por 60 frames (aprox 1 segundo) para não perder todas as vidas de uma vez
+                        break;
+                    }
+                }
+            }
+        }
+
+        // --- LOOP PRINCIPAL ---
+        function loop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+           
+            update();
+            drawMap();
+            drawPlayer();
+            drawUI();
+
+            requestAnimationFrame(loop);
+        }
+
+        // Iniciar jogo
+        loop();
+    </script>
+</body>
+</html>
